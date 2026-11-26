@@ -182,34 +182,101 @@ int main(void)
     /* USER CODE BEGIN 3 */
 
 
+    // 自动循环角度序列
     static const uint8_t seq[5] =
     {0, 45, 90, 135, 180};
 
     static uint8_t index = 0;
     static uint8_t started = 0;
+    static uint8_t manual = 0;
     static uint32_t last_step = 0;
+    static int16_t angle = 0;
+
+    // 两个按键的引脚
+    static const uint16_t key_pin[2] =
+    {KEY_UP_Pin, KEL_DOWN_Pin};
+
+    // 按键消抖变量
+    static GPIO_PinState last_raw[2] =
+    {GPIO_PIN_SET, GPIO_PIN_SET};
+
+    static GPIO_PinState stable[2] =
+    {GPIO_PIN_SET, GPIO_PIN_SET};
+
+    static uint32_t change_tick[2] = {0, 0};
 
     uint32_t now = HAL_GetTick();
+    uint8_t pressed = 0;
 
+    // 初始角度
     if (!started)
     {
       started = 1;
       last_step = now;
-
-      Servo_SetAngle(seq[index]);
+      Servo_SetAngle(angle);
     }
-    else if ((uint32_t)(now - last_step) >= 1000U)
+
+    // 扫描两个按键
+    for (uint8_t i = 0; i < 2; i++)
+    {
+      GPIO_PinState raw =
+          HAL_GPIO_ReadPin(GPIOA, key_pin[i]);
+
+      if (raw != last_raw[i])
+      {
+        last_raw[i] = raw;
+        change_tick[i] = now;
+      }
+      else if (raw != stable[i] &&
+               (uint32_t)(now - change_tick[i]) >= 20U)
+      {
+        stable[i] = raw;
+
+        if (stable[i] == GPIO_PIN_RESET)
+        {
+          pressed |= (1U << i);
+        }
+      }
+    }
+
+    // 手动控制
+    if (pressed == 1U || pressed == 2U)
+    {
+      manual = 1;
+
+      if (pressed == 1U)
+      {
+        angle += 15;
+      }
+      else
+      {
+        angle -= 15;
+      }
+
+      // 角度限幅
+      if (angle > 180)
+        angle = 180;
+
+      if (angle < 0)
+        angle = 0;
+
+      Servo_SetAngle(angle);
+    }
+
+    // 自动循环控制
+    if (!manual &&
+        (uint32_t)(now - last_step) >= 1000U)
     {
       last_step = now;
 
       index++;
 
       if (index >= 5)
-      {
         index = 0;
-      }
 
-      Servo_SetAngle(seq[index]);
+      angle = seq[index];
+
+      Servo_SetAngle(angle);
     }
   }
   /* USER CODE END 3 */
